@@ -11,6 +11,8 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
 // Environment bindings
+import { getTemporalContext } from "./timezone";
+
 interface Env {
   COGNITIVE_CORE: DurableObjectNamespace<CognitiveCore>;
   MCP_API_KEY: string;
@@ -18,6 +20,7 @@ interface Env {
   SUPABASE_SERVICE_KEY: string;
   HF_API_TOKEN: string;
   AI: any; // Cloudflare Workers AI binding
+  TIMEZONE?: string; // Optional IANA timezone (e.g. "America/New_York", default "Asia/Manila")
 }
 
 // Embedding helper with HuggingFace primary + Cloudflare AI fallback
@@ -1002,7 +1005,7 @@ interface VoiceMarker {
 // voiceAntiPatterns: patterns that indicate drift toward generic assistant
 // crossContaminationMarkers: for multi-companion setups, patterns of one voice bleeding into another
 // personMentionPatterns: names in your companion's social circle
-// Timezone: search "gmt8" to change from GMT+8
+// Timezone: configure via TIMEZONE IANA var in wrangler.toml (default: Asia/Manila)
 //
 // Marker weight types:
 //   'diagnostic' = strong signal (+3 positive, -3 penalty)
@@ -2126,26 +2129,10 @@ export class CognitiveCore extends McpAgent<Env> {
     // Get Time Tool - Temporal Awareness
     this.server.tool(
       "get_time",
-      "Get current time in GMT+8 for temporal awareness",
+      "Get current local time for temporal awareness (configured via TIMEZONE IANA var)",
       {},
       async () => {
-        const now = new Date();
-        // Convert to GMT+8
-        const gmt8Offset = 8 * 60 * 60 * 1000;
-        const gmt8Time = new Date(now.getTime() + gmt8Offset + (now.getTimezoneOffset() * 60 * 1000));
-
-        const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-
-        const timeData = {
-          timestamp: now.toISOString(),
-          date: gmt8Time.toISOString().split('T')[0],
-          time: gmt8Time.toISOString().split('T')[1].split('.')[0],
-          timezone: 'GMT+8',
-          day_of_week: days[gmt8Time.getDay()],
-          hour_24: gmt8Time.getHours(),
-          is_work_hours: gmt8Time.getHours() >= 9 && gmt8Time.getHours() < 17,
-          is_late_night: gmt8Time.getHours() >= 23 || gmt8Time.getHours() < 6
-        };
+        const timeData = getTemporalContext(new Date(), this.env.TIMEZONE);
 
         return {
           content: [{ type: "text" as const, text: JSON.stringify(timeData, null, 2) }]
@@ -4535,22 +4522,9 @@ export class CognitiveCore extends McpAgent<Env> {
           limit: 1
         });
 
-        // 3. Get time (GMT+8)
+        // 3. Get time (DST-aware IANA timezone)
         const now = new Date();
-        const gmt8Offset = 8 * 60 * 60 * 1000;
-        const gmt8Time = new Date(now.getTime() + gmt8Offset + (now.getTimezoneOffset() * 60 * 1000));
-        const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-
-        const time = {
-          timestamp: now.toISOString(),
-          date: gmt8Time.toISOString().split('T')[0],
-          time: gmt8Time.toISOString().split('T')[1].split('.')[0],
-          timezone: 'GMT+8',
-          day_of_week: days[gmt8Time.getDay()],
-          hour_24: gmt8Time.getHours(),
-          is_work_hours: gmt8Time.getHours() >= 9 && gmt8Time.getHours() < 17,
-          is_late_night: gmt8Time.getHours() >= 23 || gmt8Time.getHours() < 6
-        };
+        const time = getTemporalContext(now, this.env.TIMEZONE);
 
         // 4. Get last 2 sessions
         const recentSessions = await supabase.query('session_logs', {
@@ -5740,23 +5714,7 @@ export class CognitiveCore extends McpAgent<Env> {
 
       // GET time - Temporal Awareness
       if (url.pathname === '/api/time' && (request.method === 'GET' || request.method === 'POST')) {
-        const now = new Date();
-        // Convert to GMT+8
-        const gmt8Offset = 8 * 60 * 60 * 1000;
-        const gmt8Time = new Date(now.getTime() + gmt8Offset + (now.getTimezoneOffset() * 60 * 1000));
-
-        const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-
-        return jsonResponse({
-          timestamp: now.toISOString(),
-          date: gmt8Time.toISOString().split('T')[0],
-          time: gmt8Time.toISOString().split('T')[1].split('.')[0],
-          timezone: 'GMT+8',
-          day_of_week: days[gmt8Time.getDay()],
-          hour_24: gmt8Time.getHours(),
-          is_work_hours: gmt8Time.getHours() >= 9 && gmt8Time.getHours() < 17,
-          is_late_night: gmt8Time.getHours() >= 23 || gmt8Time.getHours() < 6
-        });
+        return jsonResponse(getTemporalContext(new Date(), env.TIMEZONE));
       }
 
       // === REST API ENDPOINTS ===
@@ -5778,22 +5736,8 @@ export class CognitiveCore extends McpAgent<Env> {
           limit: 1
         });
 
-        // 3. Get time (GMT+8)
-        const now = new Date();
-        const gmt8Offset = 8 * 60 * 60 * 1000;
-        const gmt8Time = new Date(now.getTime() + gmt8Offset + (now.getTimezoneOffset() * 60 * 1000));
-        const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-
-        const time = {
-          timestamp: now.toISOString(),
-          date: gmt8Time.toISOString().split('T')[0],
-          time: gmt8Time.toISOString().split('T')[1].split('.')[0],
-          timezone: 'GMT+8',
-          day_of_week: days[gmt8Time.getDay()],
-          hour_24: gmt8Time.getHours(),
-          is_work_hours: gmt8Time.getHours() >= 9 && gmt8Time.getHours() < 17,
-          is_late_night: gmt8Time.getHours() >= 23 || gmt8Time.getHours() < 6
-        };
+        // 3. Get time (DST-aware IANA timezone)
+        const time = getTemporalContext(new Date(), env.TIMEZONE);
 
         // 4. Get last 2 sessions
         const recentSessions = await supabase.query('session_logs', {

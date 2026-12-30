@@ -1,7 +1,7 @@
 name = "cognitive-core"
 main = "src/index.ts"
 compatibility_date = "2025-01-01"
-compatibility_flags = ["nodejs_compat"]
+compatibility_flags = ["nodejs_compat", "enable_weak_ref"]
 
 [ai]
 binding = "AI"
@@ -19,7 +19,7 @@ new_sqlite_classes = ["CognitiveCore"]
 
 [vars]
 # Non-sensitive config vars
-# TIMEZONE_OFFSET = 8  # GMT offset for your timezone (default: GMT+8)
+# TIMEZONE = "Asia/Manila"  # Any valid IANA timezone (e.g., "America/New_York", "Europe/London", "Asia/Manila")
 
 # Secrets (set via wrangler secret put):
 # - MCP_API_KEY
